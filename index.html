@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>네트워크 보안 설계 시뮬레이터</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1c2330; --muted:#5f6b7c; --line:#dfe3ea; --soft:#eef1f5;
+  --accent:#2457c5; --accent-soft:#e3ebfb;
+  --pass:#2f7d4f; --pass-bg:#e4f2e8; --fail:#c62f28; --fail-bg:#fde8e7; --na:#5f6b7c; --na-bg:#eceff3;
+  --z0:#fbe9e7; --z1:#fff4dc; --z2:#e6f0ff; --z3:#ece8fb; --z4:#e3f4ee;
+  --dev-fill:#ffffff; --dev-stroke:#8a96a8;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#12161d; --panel:#1a2029; --ink:#e4e8ee; --muted:#9aa5b5; --line:#2c3440; --soft:#222a35;
+    --accent:#7aa2ff; --accent-soft:#22304d;
+    --pass:#5cc488; --pass-bg:#173022; --fail:#ff7b73; --fail-bg:#3a1d1c; --na:#a5afbd; --na-bg:#262d38;
+    --z0:#2e1f1d; --z1:#2e2818; --z2:#1b2638; --z3:#251f36; --z4:#182b25;
+    --dev-fill:#222a35; --dev-stroke:#6b778a;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+header.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+header.top h1{font-size:18px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button{font:inherit;font-size:13px;padding:6px 11px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px 6px}
+.wrap{padding:16px 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.muted{color:var(--muted)} .small{font-size:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}
+th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}
+td input,td select{width:100%}
+.palette{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+#canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--panel);touch-action:none;user-select:none}
+.dev{cursor:grab}
+.dev rect{fill:var(--dev-fill);stroke:var(--dev-stroke);stroke-width:1.5}
+.dev.sel rect{stroke:var(--accent);stroke-width:3}
+.dev.bad rect{stroke:var(--fail);stroke-dasharray:4 3}
+.dev text{fill:var(--ink);font-size:11px;pointer-events:none}
+.dev .ty{font-weight:700;font-size:10px;fill:var(--muted)}
+.zlabel{font-size:13px;font-weight:700;fill:var(--ink)}
+.zsub{font-size:10px;fill:var(--muted)}
+.flow{stroke:var(--accent);stroke-width:1.5;fill:none;opacity:.55}
+.bnd-ok{stroke:var(--pass);stroke-width:4}
+.bnd-no{stroke:var(--fail);stroke-width:2;stroke-dasharray:6 5}
+.bnd-none{stroke:var(--line);stroke-width:1}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1000px){.grid2{grid-template-columns:1fr}}
+.props{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 12px}
+.props label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.checks{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.checks label{display:flex;align-items:center;gap:4px;flex-direction:row;color:var(--ink)}
+.badge{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:600;white-space:nowrap}
+.st-통과{color:var(--pass);background:var(--pass-bg)} .st-미달{color:var(--fail);background:var(--fail-bg)} .st-해당없음,.st-대기{color:var(--na);background:var(--na-bg)}
+.cat{font-weight:700;font-size:11px;padding:0 6px;border-radius:4px;background:var(--soft)}
+.reqrow.anim{animation:flash .5s}
+@keyframes flash{from{background:var(--accent-soft)}to{background:transparent}}
+.summary{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.summary .t{border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:120px}
+.summary .k{font-size:12px;color:var(--muted)} .summary .v{font-size:20px;font-weight:700}
+.tok-bad{border-color:var(--fail)!important;background:var(--fail-bg)}
+.rule-shadow td{opacity:.6}
+.cap{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}
+.cap label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.ok{color:var(--pass)} .no{color:var(--fail)}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);width:min(900px,94vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog textarea{width:100%;height:60vh;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:.95}
+.note{background:var(--soft);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><h1>네트워크 보안 설계 시뮬레이터</h1>
+    <div class="sub">5개 구간에 보안 장비 배치 → 접근제어 정책표 작성 → 요구사항(S·C·O) 검사 → 구현 패키지 Markdown 내보내기 · 기준 문서: spec.md</div></div>
+  <div class="btns">
+    <label class="small muted">시나리오 <select id="scenario"><option value="">선택…</option><option value="B">기관 B (과정평가 기준 구성 재구성)</option><option value="A">제조업체 A (자산 목록 불완전)</option><option value="empty">빈 캔버스</option></select></label>
+    <button id="bExportJson">설계 JSON 저장</button>
+    <button id="bImportJson">설계 JSON 열기</button><input type="file" id="fJson" accept=".json" hidden>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2 id="scTitle">구성도</h2>
+    <div class="small muted" id="scDesc" style="margin:-6px 0 8px"></div>
+    <div class="palette">
+      <span class="small muted">장비 추가 →</span>
+      <select id="addZone"></select>
+      <button data-add="fw">방화벽</button><button data-add="ids">IDS/IPS</button><button data-add="vpn">VPN 게이트웨이</button>
+      <button data-add="nac">NAC</button><button data-add="ap">무선 AP</button><button data-add="srv">서버</button>
+      <label class="small" style="margin-left:auto"><input type="checkbox" id="showFlows" checked> 허용 흐름 표시</label>
+      <label class="small"><input type="checkbox" id="flagNet"> 망분리 대상</label>
+      <label class="small"><input type="checkbox" id="flagRemote"> 원격 접속 있음</label>
+    </div>
+    <svg id="canvas" viewBox="0 0 1100 560" role="img" aria-label="네트워크 구성도 캔버스"></svg>
+    <div class="small muted" style="margin-top:6px">장비를 끌어서 구간을 옮기고, 클릭하면 아래에서 속성을 고칩니다. 구간 경계선: <b class="ok">굵은 실선</b> = 방화벽 담당 · <b class="no">점선</b> = 허용 흐름이 있는데 방화벽 없음</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>장비 속성</h2><div id="props"><div class="muted small">캔버스에서 장비를 클릭하세요.</div></div></div>
+    <div class="card"><h2>용량 패널 <span class="small muted">사용자 수 가정 → Throughput</span></h2><div id="capacity"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>접근제어 정책표 <span class="small muted">위에서부터 처음 일치하는 규칙 적용 · 출발/목적: any, 구간 이름, 장비 이름을 쉼표로 · 서비스: TCP/443, UDP/53, TCP/80,443, any</span></h2>
+    <div class="scroll"><table id="rules"></table></div>
+    <div class="btns" style="margin-top:8px"><button id="bAddRule">+ 규칙 추가</button><button id="bAddDeny">+ 기본 차단 규칙</button></div>
+    <datalist id="tokens"></datalist>
+  </div>
+
+  <div class="card">
+    <h2>요구사항 검사 (S 보안 구조 · C 법규 준수 · O 운영)</h2>
+    <div class="btns" style="margin-bottom:10px"><button id="bCheck" class="primary">검사</button><button id="bMd" disabled>구현 패키지 Markdown 내보내기</button><span class="small muted" id="checkMsg"></span></div>
+    <div class="summary" id="summary"></div>
+    <div class="scroll"><table id="reqs"></table></div>
+    <div class="note">S·C가 모두 통과하면 설계 통과입니다(O 미달은 체크리스트에 "미결"로 들어갑니다). 법령 조항은 조 단위까지만 적었습니다. 「개인정보의 안전성 확보조치 기준」 등 고시는 개정이 잦으니 적용 전에 최신 원문을 확인하세요.</div>
+  </div>
+</div>
+
+<dialog id="mdDlg">
+  <div class="btns" style="justify-content:space-between;margin-bottom:8px"><b>구현 패키지 (Markdown)</b><span class="btns"><button id="bMdCopy">복사</button><button id="bMdSave" class="primary">.md 파일로 저장</button><button id="bMdClose">닫기</button></span></div>
+  <textarea id="mdText" readonly></textarea>
+</dialog>
+<div id="toast"></div>
+
+<script id="core">
+'use strict';
+/* ============ 핵심 로직 (DOM 없음 · node에서 테스트 가능) ============ */
+const ZONES = ['외부망','DMZ','내부망','개발운영망','관제'];
+const ZONE_SUB = ['인터넷·외부 이용자','공개 서버·VPN','업무·개인정보','개발·배포·생산운영','SIEM·관리'];
+const ZX = [0,170,390,670,880,1100];
+const CW = 1100, CH = 560;
+const TYPES = {fw:'방화벽', ids:'IDS/IPS', vpn:'VPN 게이트웨이', nac:'NAC', ap:'무선 AP', srv:'서버'};
+const TYPE_SHORT = {fw:'FW', ids:'IDS', vpn:'VPN', nac:'NAC', ap:'AP', srv:'SRV'};
+const SEC_TYPES = ['fw','ids','vpn','nac','ap'];
+const ROLES = ['웹','WAS','DB','메일','DNS','파일','개발','배포','MES','SIEM','관리','기타','미상'];
+const pairKey = (a,b) => { const i = ZONES.indexOf(a), j = ZONES.indexOf(b); return i<j ? `${a}-${b}` : `${b}-${a}`; };
+const ALL_PAIRS = (()=>{ const r=[]; for(let i=0;i<5;i++) for(let j=i+1;j<5;j++) r.push(`${ZONES[i]}-${ZONES[j]}`); return r; })();
+const zoneAt = x => ZONES[Math.max(0, Math.min(4, ZX.findIndex((v,i)=>x>=v && x<ZX[i+1])))] || ZONES[4];
+
+function defaultCap(){ return {users:500, conc:60, perUser:2, peak:1.5, vpnUsers:50, vpnPer:5, visitors:1000, visitorPer:0.5, backend:20, headroom:30}; }
+
+/* ---- 토큰 · 서비스 ---- */
+const splitTok = s => String(s||'').split(',').map(t=>t.trim()).filter(Boolean);
+function resolve(tok, model){
+  if(/^any$/i.test(tok)) return {kind:'any'};
+  if(ZONES.includes(tok)) return {kind:'zone', zone:tok};
+  const d = model.devices.find(d=>d.name===tok); if(d) return {kind:'dev', dev:d};
+  return {kind:'bad', tok};
+}
+const devZone = d => zoneAt(d.x);
+function endpoint(str, model){
+  const toks = splitTok(str).map(t=>resolve(t, model));
+  const any = toks.some(t=>t.kind==='any');
+  const zones = new Set(any ? ZONES : toks.flatMap(t=>t.kind==='zone' ? [t.zone] : t.kind==='dev' ? [devZone(t.dev)] : []));
+  const devs = new Set(any ? model.devices : toks.flatMap(t=>t.kind==='zone' ? model.devices.filter(d=>devZone(d)===t.zone) : t.kind==='dev' ? [t.dev] : []));
+  return {toks, any, zones, devs, bad:toks.filter(t=>t.kind==='bad').map(t=>t.tok), onlyDevs: toks.length>0 && toks.every(t=>t.kind==='dev')};
+}
+function epCovers(A, B){ // A가 B를 모두 포함하는가
+  if(A.any) return true; if(B.any || !B.toks.length) return false;
+  return B.toks.every(b => b.kind==='bad' ? false : A.toks.some(a => (a.kind==='zone' && (b.kind==='zone' ? a.zone===b.zone : devZone(b.dev)===a.zone)) || (a.kind==='dev' && b.kind==='dev' && a.dev===b.dev)));
+}
+function parseSvc(str){
+  const s = String(str||'').trim(); if(!s || /^any$/i.test(s)) return {any:true, items:[], bad:[]};
+  const items = [], bad = []; let proto = null;
+  for(const part of s.split(/[,\s]+/).filter(Boolean)){
+    let m = part.match(/^(tcp|udp|icmp)(?:\/(\d+)(?:-(\d+))?)?$/i);
+    if(m){ proto = m[1].toUpperCase(); const lo = m[2] ? +m[2] : 0, hi = m[3] ? +m[3] : (m[2] ? +m[2] : 65535); items.push({p:proto, lo, hi}); continue; }
+    m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if(m && proto){ items.push({p:proto, lo:+m[1], hi:m[2] ? +m[2] : +m[1]}); continue; }
+    bad.push(part);
+  }
+  return {any:false, items, bad};
+}
+const svcCovers = (A, B) => A.any || (!B.any && B.items.length>0 && B.items.every(b=>A.items.some(a=>a.p===b.p && a.lo<=b.lo && b.hi<=a.hi)));
+const svcHits = (A, list) => A.any || A.items.some(a=>list.some(([p,port])=>a.p===p && a.lo<=port && port<=a.hi));
+const svcText = s => s.any ? 'any' : s.items.map(i=>`${i.p}/${i.lo===i.hi?i.lo:i.lo+'-'+i.hi}`).join(', ');
+
+/* 정책표 분석: 가려진 규칙 · 유효한 허용 */
+function analyzeRules(model){
+  const R = model.rules.map((r,i)=>({...r, no:i+1, S:endpoint(r.src, model), D:endpoint(r.dst, model), V:parseSvc(r.svc), permit:r.action==='허용'}));
+  for(const r of R){
+    r.shadowBy = R.slice(0, r.no-1).find(p=>epCovers(p.S, r.S) && epCovers(p.D, r.D) && svcCovers(p.V, r.V)) || null;
+    r.effective = !r.shadowBy; r.invalid = r.S.bad.length || r.D.bad.length || r.V.bad.length;
+  }
+  return R;
+}
+
+/* ---- 용량 (spec 6장) ---- */
+function capacity(model){
+  const c = model.cap; const net = model.flags.netSep;
+  const internet = net ? 0 : c.users * c.conc/100 * c.perUser * c.peak;
+  const vpn = model.flags.remote ? c.vpnUsers * c.vpnPer : 0;
+  const svc = c.visitors * c.visitorPer * c.peak;
+  const flows = {[pairKey('외부망','DMZ')]: internet + vpn + svc, [pairKey('DMZ','내부망')]: internet + vpn + svc*c.backend/100};
+  const k = 1 + c.headroom/100;
+  const devs = model.devices.filter(d=>['fw','ids','vpn'].includes(d.type)).map(d=>{
+    let need = d.type==='vpn' ? vpn : (d.bounds||[]).reduce((s,b)=>s + (flows[b]||0), 0);
+    need = need * k; const have = (+d.gbps||0)*1000;
+    return {dev:d, need, have, ok: have>=need};
+  });
+  return {internet, vpn, svc, flows, devs, k};
+}
+const fmtBw = mbps => mbps>=1000 ? (mbps/1000).toFixed(2)+' Gbps' : Math.round(mbps)+' Mbps';
+
+/* ---- 요구사항 (spec 4장) ---- */
+const REQS = [
+  ['S-01','S','외부망 → 내부망·개발운영망·관제 직접 허용 금지','NIST SP 800-41 Rev.1, ISO/IEC 27033-2'],
+  ['S-02','S','외부망–DMZ 경계 방화벽','NIST SP 800-41 Rev.1'],
+  ['S-03','S','허용 흐름이 지나는 모든 구간 경계에 방화벽','ISO/IEC 27001:2022 A.8.22'],
+  ['S-04','S','마지막 규칙은 기본 차단','NIST SP 800-41 Rev.1'],
+  ['S-05','S','과도한 허용(any) 규칙 금지','NIST SP 800-41 Rev.1 (판정 정의 임의)'],
+  ['S-06','S','외부망–DMZ 구간 침입 탐지(IDS/IPS)','NIST SP 800-94'],
+  ['S-07','S','무선 AP 분리·인증','NIST SP 800-153, IEEE 802.1X'],
+  ['S-08','S','내부망 단말 접근 통제(NAC)','IEEE 802.1X'],
+  ['S-09','S','개발과 운영 분리','ISO/IEC 27001:2022 A.8.31'],
+  ['S-10','S','가려진(섀도) 규칙 없음','NIST SP 800-41 Rev.1'],
+  ['C-01','C','외부 원격 접속은 VPN 등 안전한 접속수단','개인정보 보호법 제29조, 개인정보의 안전성 확보조치 기준(접근통제), ISMS-P 2.6.6'],
+  ['C-02','C','개인정보처리시스템 접근 제한','개인정보 보호법 제29조, 개인정보의 안전성 확보조치 기준(접근통제)'],
+  ['C-03','C','침입 차단·탐지 기능 운영','정보통신망법 제45조·정보보호조치에 관한 지침, 개인정보의 안전성 확보조치 기준(접근통제)'],
+  ['C-04','C','보안 로그·접속기록 중앙 수집(SIEM)','개인정보의 안전성 확보조치 기준(접속기록), NIST SP 800-92'],
+  ['C-05','C','망분리 대상: 업무망 인터넷 직접 접속 차단','국가 정보보안 기본지침, 개인정보의 안전성 확보조치 기준(인터넷망 차단, 대상 처리자 한정)'],
+  ['O-01','O','서버 자산 정보 완전성','ISO/IEC 27001:2022 A.5.9'],
+  ['O-02','O','장비 관리 접속은 관제 구간에서만','NIST SP 800-41 Rev.1 (판정 정의 임의)'],
+  ['O-03','O','모든 규칙에 사유 기록','NIST SP 800-41 Rev.1'],
+  ['O-04','O','장비 처리량 ≥ 요구 처리량','임의 (용량 패널)'],
+  ['O-05','O','외부 출발 허용·기본 차단 규칙 로그','NIST SP 800-92'],
+];
+const SYSLOG = [['UDP',514],['TCP',514],['TCP',6514]];
+const MGMT = [['TCP',22],['TCP',23],['TCP',3389]];
+
+function checkAll(model){
+  const R = analyzeRules(model); const P = R.filter(r=>r.permit && r.effective && !r.invalid);
+  const devs = model.devices; const of = t => devs.filter(d=>d.type===t);
+  const fwBounds = new Set(of('fw').flatMap(d=>d.bounds||[]));
+  const idsBounds = new Set(of('ids').flatMap(d=>d.bounds||[]));
+  const pii = devs.filter(d=>d.type==='srv' && d.pii);
+  const nums = rs => rs.map(r=>r.no);
+  const out = {};
+  const set = (id, ok, detail, rules=[], na=false) => out[id] = {status: na ? '해당 없음' : ok ? '통과' : '미달', detail, rules};
+
+  // S-01
+  { const bad = P.filter(r=>r.S.zones.has('외부망') && ['내부망','개발운영망','관제'].some(z=>r.D.zones.has(z)) && !(r.D.onlyDevs && [...r.D.devs].every(d=>d.type==='vpn')));
+    set('S-01', !bad.length, bad.length ? `외부망에서 내부 구간으로 바로 가는 허용 규칙 ${bad.length}개` : '외부 출발 허용은 DMZ·VPN 게이트웨이로만 갑니다', nums(bad)); }
+  // S-02
+  set('S-02', fwBounds.has(pairKey('외부망','DMZ')), fwBounds.has(pairKey('외부망','DMZ')) ? `담당: ${of('fw').filter(d=>(d.bounds||[]).includes(pairKey('외부망','DMZ'))).map(d=>d.name).join(', ')}` : '외부망–DMZ 경계를 담당하는 방화벽이 없습니다');
+  // S-03
+  { const miss = {}; for(const r of P) for(const a of r.S.zones) for(const b of r.D.zones) if(a!==b){ const k = pairKey(a,b); if(!fwBounds.has(k)) (miss[k] ||= new Set()).add(r.no); }
+    const ks = Object.keys(miss); set('S-03', !ks.length, ks.length ? `방화벽 없는 경계: ${ks.map(k=>`${k}(#${[...miss[k]].join(',#')})`).join(' · ')}` : '허용 흐름이 지나는 경계를 모두 방화벽이 담당합니다', [...new Set(ks.flatMap(k=>[...miss[k]]))].sort((a,b)=>a-b)); }
+  // S-04
+  { const last = R[R.length-1]; const ok = !!last && last.S.any && last.D.any && last.V.any && !last.permit;
+    set('S-04', ok, ok ? `#${last.no}: 기본 차단 규칙` : '마지막 규칙이 any → any, any, 차단이 아닙니다', last ? [last.no] : []); }
+  // S-05
+  { const bad = P.filter(r=>(r.S.any && r.D.any) || (r.V.any && (r.S.any || r.D.any)));
+    set('S-05', !bad.length, bad.length ? `과도한 허용 규칙 ${bad.length}개 (any 범위가 넓음)` : 'any로 범위를 넓게 연 허용 규칙이 없습니다', nums(bad)); }
+  // S-06
+  { const k = pairKey('외부망','DMZ'); const ok = idsBounds.has(k);
+    set('S-06', ok, ok ? `감시: ${of('ids').filter(d=>(d.bounds||[]).includes(k)).map(d=>`${d.name}(${d.mode==='ips'?'IPS 인라인':'IDS 탭'})`).join(', ')}` : '외부망–DMZ 경계를 감시하는 IDS/IPS가 없습니다'); }
+  // S-07
+  { const aps = of('ap'); const probs = [];
+    for(const ap of aps){ const z = devZone(ap); const inner = ['내부망','개발운영망','관제'].includes(z);
+      if(ap.ssid==='게스트' && inner) probs.push(`${ap.name}: 게스트 SSID가 ${z}에 있음`);
+      if(inner && ap.auth!=='802.1X') probs.push(`${ap.name}: ${z} AP 인증이 ${ap.auth||'없음'} (802.1X 필요)`);
+      if(inner && !of('nac').some(n=>devZone(n)===z)) probs.push(`${ap.name}: ${z}에 NAC 없음`); }
+    set('S-07', !probs.length, aps.length ? (probs.join(' · ') || `AP ${aps.length}대 모두 분리·인증 조건 충족`) : '무선 AP 없음', [], !aps.length); }
+  // S-08
+  { const ok = of('nac').some(n=>devZone(n)==='내부망'); set('S-08', ok, ok ? `내부망 NAC: ${of('nac').filter(n=>devZone(n)==='내부망').map(n=>n.name).join(', ')}` : '내부망에 NAC가 없습니다'); }
+  // S-09
+  { const targets = devs.filter(d=>d.type==='srv' && devZone(d)==='내부망' && (d.pii || d.role==='DB'));
+    const bad = P.filter(r=>r.S.zones.has('개발운영망') && targets.some(t=>r.D.devs.has(t)));
+    set('S-09', !bad.length, bad.length ? `개발운영망 → 운영 DB·개인정보 서버 허용 ${bad.length}개` : targets.length ? '개발운영망에서 운영 DB로 가는 허용이 없습니다' : '내부망 DB 없음', nums(bad), !targets.length); }
+  // S-10
+  { const sh = R.filter(r=>r.shadowBy); set('S-10', !sh.length, sh.length ? sh.map(r=>`#${r.no} (#${r.shadowBy.no}에 가려짐, ${r.shadowBy.action===r.action?"중복":"충돌"})`).join(' · ') : '가려진 규칙이 없습니다', nums(sh)); }
+  // C-01
+  { if(!model.flags.remote) set('C-01', true, '원격 접속 없음', [], true);
+    else { const vpns = of('vpn'); const toVpn = P.filter(r=>r.S.zones.has('외부망') && vpns.some(v=>r.D.devs.has(v)));
+      const fromVpn = P.filter(r=>vpns.some(v=>r.S.devs.has(v)) && r.D.zones.has('내부망'));
+      const direct = P.filter(r=>r.S.zones.has('외부망') && svcHits(r.V, MGMT) && ['내부망','개발운영망','관제'].some(z=>r.D.zones.has(z)) && !(r.D.onlyDevs && [...r.D.devs].every(d=>d.type==='vpn')));
+      const probs = []; if(!vpns.length) probs.push('VPN 게이트웨이 없음'); else { if(!toVpn.length) probs.push('외부망 → VPN 허용 규칙 없음'); if(!fromVpn.length) probs.push('VPN → 내부망 허용 규칙 없음'); }
+      if(direct.length) probs.push(`VPN을 거치지 않는 외부 원격 접속(SSH/RDP) 허용 #${nums(direct).join(',#')}`);
+      set('C-01', !probs.length, probs.join(' · ') || `VPN ${vpns.map(v=>v.name).join(', ')} 경유 (#${nums(toVpn).join(',#')} → #${nums(fromVpn).join(',#')})`, nums(direct.length ? direct : toVpn.concat(fromVpn))); } }
+  // C-02
+  { if(!pii.length) set('C-02', true, '개인정보 처리 서버 없음', [], true);
+    else { const probs = []; const badR = [];
+      pii.filter(d=>['외부망','DMZ'].includes(devZone(d))).forEach(d=>probs.push(`${d.name} 배치 위치: ${devZone(d)}`));
+      for(const r of P){ if(!pii.some(d=>r.D.devs.has(d))) continue;
+        const okDmz = r.S.toks.every(t=>t.kind!=='zone' || t.zone!=='DMZ') && [...r.S.devs].filter(d=>devZone(d)==='DMZ').every(d=>d.type==='vpn' || ['웹','WAS'].includes(d.role));
+        if(r.S.any || r.S.zones.has('외부망') || r.S.zones.has('개발운영망') || !okDmz){ badR.push(r); } }
+      if(badR.length) probs.push(`허용 범위가 넓은 접근 #${nums(badR).join(',#')}`);
+      set('C-02', !probs.length, probs.join(' · ') || `개인정보 서버 ${pii.map(d=>d.name).join(', ')}: 지정된 출발지만 허용`, nums(badR)); } }
+  // C-03
+  { const f = of('fw').length, i = of('ids').length; set('C-03', f>0 && i>0, `방화벽 ${f}대 · IDS/IPS ${i}대${f&&i?'':' — 침입 '+(!f?'차단':'')+(!f&&!i?'·':'')+(!i?'탐지':'')+' 기능 없음'}`); }
+  // C-04
+  { const siem = devs.filter(d=>d.type==='srv' && d.role==='SIEM' && devZone(d)==='관제');
+    if(!siem.length) set('C-04', false, '관제 구간에 SIEM 서버가 없습니다');
+    else { const need = devs.filter(d=>d.type==='fw' || d.type==='ids' || (d.type==='srv' && d.pii));
+      const used = new Set(); const miss = need.filter(d=>{ const r = P.find(r=>r.S.devs.has(d) && siem.some(s=>r.D.devs.has(s)) && svcHits(r.V, SYSLOG)); if(r) used.add(r.no); return !r; });
+      set('C-04', !miss.length, miss.length ? `SIEM으로 로그 전송 규칙이 없는 장비: ${miss.map(d=>d.name).join(', ')}` : `${need.length}대 → ${siem.map(s=>s.name).join(', ')} (syslog)`, [...used]); } }
+  // C-05
+  { if(!model.flags.netSep) set('C-05', true, '망분리 대상 아님', [], true);
+    else { const bad = P.filter(r=>r.S.zones.has('내부망') && r.D.zones.has('외부망')); set('C-05', !bad.length, bad.length ? `내부망 → 외부망 허용 ${bad.length}개` : '내부망에서 외부망으로 가는 허용이 없습니다', nums(bad)); } }
+  // O-01
+  { const bad = devs.filter(d=>d.type==='srv' && (!d.name || !d.ip || !d.owner || !d.role || d.role==='미상'));
+    set('O-01', !bad.length, bad.length ? `정보가 빠진 서버: ${bad.map(d=>`${d.name||'(이름 없음)'}[${[!d.ip&&'IP',!d.owner&&'담당',(!d.role||d.role==='미상')&&'역할'].filter(Boolean).join('·')}]`).join(', ')}` : `서버 ${devs.filter(d=>d.type==='srv').length}대 모두 이름·역할·IP·담당 있음`); }
+  // O-02
+  { const bad = P.filter(r=>svcHits(r.V, MGMT) && [...r.D.devs].some(d=>SEC_TYPES.includes(d.type)) && [...r.S.zones].some(z=>z!=='관제'));
+    set('O-02', !bad.length, bad.length ? `관제 밖에서 장비 관리 포트 허용 ${bad.length}개` : '장비 관리 접속은 관제 구간에서만 허용됩니다', nums(bad)); }
+  // O-03
+  { const bad = R.filter(r=>!String(r.desc||'').trim()); set('O-03', !bad.length, bad.length ? `사유가 빈 규칙 ${bad.length}개` : `${R.length}개 규칙 모두 사유 있음`, nums(bad)); }
+  // O-04
+  { const cap = capacity(model); const bad = cap.devs.filter(x=>!x.ok);
+    set('O-04', !bad.length, cap.devs.length ? (bad.length ? bad.map(x=>`${x.dev.name}: 요구 ${fmtBw(x.need)} > 장비 ${fmtBw(x.have)}`).join(' · ') : cap.devs.map(x=>`${x.dev.name} ${fmtBw(x.need)}/${fmtBw(x.have)}`).join(' · ')) : '처리량을 볼 장비 없음', [], !cap.devs.length); }
+  // O-05
+  { const last = R[R.length-1]; const bad = P.filter(r=>r.S.zones.has('외부망') && !r.log); if(last && last.S.any && last.D.any && !last.permit && !last.log) bad.push(last);
+    set('O-05', !bad.length, bad.length ? `로그가 꺼진 규칙 ${bad.length}개` : '외부 출발 허용·기본 차단 규칙 로그 켜짐', nums(bad)); }
+
+  const results = REQS.map(([id,cat,title,basis])=>({id, cat, title, basis, ...out[id]}));
+  const sc = results.filter(r=>r.cat!=='O');
+  const pass = sc.every(r=>r.status!=='미달');
+  return {results, pass, rules:R};
+}
+
+/* ---- Markdown 구현 패키지 (spec 5장) ---- */
+function buildMarkdown(model, chk, today){
+  const R = chk.rules; const cap = capacity(model); const d = model.devices; const of = t => d.filter(x=>x.type===t);
+  const cnt = c => { const r = chk.results.filter(x=>x.cat===c); return `${r.filter(x=>x.status!=='미달').length}/${r.length}`; };
+  const siem = d.filter(x=>x.role==='SIEM'); const mgmt = d.filter(x=>x.role==='관리');
+  const fws = of('fw'), idss = of('ids');
+  const pub = d.filter(x=>x.type==='srv' && devZone(x)==='DMZ' && ['웹','WAS'].includes(x.role))[0];
+  const firstExtPermit = R.find(r=>r.permit && r.effective && r.S.zones.has('외부망'));
+  const last = R[R.length-1];
+  const capOf = x => { const c = cap.devs.find(y=>y.dev===x); return c ? ` · 처리량 ${fmtBw(c.have)} (요구 ${fmtBw(c.need)})` : ''; };
+  const devLine = x => {
+    const z = devZone(x); const extra = x.type==='fw' ? ` — 담당 경계: ${(x.bounds||[]).join(', ')||'없음'}` : x.type==='ids' ? ` — ${x.mode==='ips'?'IPS 인라인':'IDS 탭'}, 감시: ${(x.bounds||[]).join(', ')||'없음'}` : x.type==='ap' ? ` — SSID ${x.ssid}, 인증 ${x.auth}` : x.type==='srv' ? ` — 역할 ${x.role}${x.pii?', 개인정보 처리':''}` : '';
+    return `- [ ] **${x.name}** (${TYPES[x.type]}, ${z}${x.ip?', '+x.ip:''}${x.owner?', 담당 '+x.owner:''})${extra}${capOf(x)}`; };
+  const open = chk.results.filter(r=>r.status==='미달');
+  const L = [];
+  L.push(`# 네트워크 보안 설계 구현 패키지 — ${model.name}`, '');
+  L.push(`- 생성일: ${today}`, `- 설계 검사: S ${cnt('S')} · C ${cnt('C')} · O ${cnt('O')} 통과 (해당 없음 포함)`, `- 장비 ${d.length}대 · 접근제어 규칙 ${R.length}개 · 망분리 대상: ${model.flags.netSep?'예':'아니오'} · 원격 접속: ${model.flags.remote?'있음':'없음'}`, `- 기준 문서: spec.md (요구사항 S·C·O, 근거 문헌)`, '');
+  L.push('## 1. 구현 준비 체크리스트', '');
+  L.push('### 1.1 장비 설치·기본 설정', '');
+  for(const t of ['fw','ids','vpn','nac','ap','srv']) for(const x of of(t)) L.push(devLine(x));
+  L.push('', '### 1.2 접근제어 정책', '');
+  L.push(`- [ ] 정책 ${R.length}개를 아래 순서 그대로 등록한다 (첫 일치 적용, 마지막 #${last?last.no:'-'} 기본 차단)`);
+  L.push('', '| # | 출발 | 목적 | 서비스 | 동작 | 로그 | 사유 |', '|---|---|---|---|---|---|---|');
+  for(const r of R) L.push(`| ${r.no} | ${r.src} | ${r.dst} | ${svcText(r.V)} | ${r.action} | ${r.log?'O':'-'} | ${String(r.desc||'').replace(/\|/g,'/')} |`);
+  L.push('', '- [ ] 규칙마다 요청자·승인자·만료일을 기록한다', '- [ ] 등록 뒤 규칙 순서와 개수가 위 표와 같은지 두 사람이 대조한다', '');
+  L.push('### 1.3 공통', '');
+  L.push('- [ ] 모든 장비와 SIEM의 시각을 같은 NTP 서버에 맞춘다 (로그 시각 일치)');
+  L.push(`- [ ] 장비 관리 접속은 관제 구간${mgmt.length?' ('+mgmt.map(x=>x.name).join(', ')+')':''}에서만 허용한다`);
+  L.push('- [ ] 장비 기본 계정·비밀번호를 바꾸고 관리자 계정을 개인별로 만든다');
+  L.push('- [ ] 설정 백업을 만들고 변경관리 승인 절차를 거친다');
+  L.push(`- [ ] 로그 보관 기간을 법령·내부 기준에 맞춘다 (예: 개인정보처리시스템 접속기록 1년 이상, 일정 규모 이상 2년 이상 — 「개인정보의 안전성 확보조치 기준」 확인)`);
+  if(open.length){ L.push('', '### 1.4 미결 항목 (검사 미달)', ''); for(const r of open) L.push(`- [ ] **${r.id}** ${r.title} — ${r.detail}`); }
+  L.push('', '## 2. 단계별 산출물 목록', '', '| 단계 | 산출물 | 관련 요구사항 |', '|---|---|---|');
+  [['분석','요구사항 정의서 (S·C·O 표), 자산 목록, 적용 법령 목록','O-01, C-01~C-05'],
+   ['분석','현행 구성도 · 트래픽 현황 · 사용자 수 가정','O-04'],
+   ['설계','목표 구성도 (구간·장비 배치), IP 주소 계획','S-01~S-03, S-06~S-08'],
+   ['설계','접근제어 정책표 (순서 포함), 정책 변경 절차','S-04, S-05, S-09, S-10, O-02, O-03'],
+   ['설계','용량 산정서 (Throughput 계산 근거)','O-04'],
+   ['구현','장비별 설정서 · 설정 백업','S-02, S-06, S-07, S-08'],
+   ['구현','로그 연동 설정서 (장비 → SIEM)','C-04, O-05'],
+   ['시험','시험 계획서 · 연동 검증 절차서 (3장) · 시험 결과서','C-03, C-04'],
+   ['시험','취약점 점검 결과 · 조치 확인서','S-05, S-10'],
+   ['운영 이관','운영 절차서 (정책 변경·로그 검토·장애 대응), 인수인계서','O-02, O-03']].forEach(r=>L.push(`| ${r.join(' | ')} |`));
+  L.push('', '## 3. 방화벽 → IDS → SIEM 연동 검증 절차서', '');
+  L.push('### 3.1 목적', '', '방화벽과 IDS/IPS의 로그·경보가 SIEM에 시각이 맞게 들어오고, SIEM 상관 규칙이 둘을 묶어 경보를 내는지 확인한다.', '');
+  L.push('### 3.2 범위', '', `- 방화벽: ${fws.map(x=>x.name).join(', ')||'없음'}`, `- IDS/IPS: ${idss.map(x=>`${x.name}(${x.mode==='ips'?'IPS':'IDS'})`).join(', ')||'없음'}`, `- SIEM: ${siem.map(x=>x.name).join(', ')||'없음'}`, '');
+  L.push('### 3.3 사전 조건', '', '- [ ] 시험 일정·범위에 대해 서면 승인을 받았다 (운영 시간 외 권장)', '- [ ] 외부망 쪽 시험 단말(승인된 IP)을 준비했다', '- [ ] 실제 공격 도구는 쓰지 않는다. IDS 시험에는 무해한 문자열을 잡는 시험용 사용자 정의 시그니처만 쓴다', '- [ ] 시험 전 장비 설정을 백업했다', '');
+  L.push('### 3.4 시험 절차', '', '| 단계 | 수행 내용 | 기대 결과 | 결과 기록 |', '|---|---|---|---|');
+  const steps = [
+    ['1. 시각 동기', `${[...fws, ...idss, ...siem].map(x=>x.name).join(', ')}의 시각을 NTP 서버와 비교`, '시각 차 1초 이내'],
+    ['2. 방화벽 차단 로그', `시험 단말에서 허용되지 않은 포트(예: TCP/23)로 ${pub?pub.name:'DMZ 서버'}에 접속 시도`, `${fws[0]?fws[0].name:'방화벽'}에 #${last?last.no:'-'}(기본 차단) deny 로그 → SIEM 수신`],
+    ['3. 방화벽 허용 로그', `시험 단말에서 ${firstExtPermit ? `#${firstExtPermit.no} (${firstExtPermit.dst}, ${svcText(firstExtPermit.V)})` : '허용 규칙 대상'}에 정상 접속`, 'allow 로그 → SIEM 수신, 출발지·목적지·포트 필드가 맞게 파싱됨'],
+    ['4. IDS 경보', `${idss[0]?idss[0].name:'IDS'}에 시험용 시그니처 등록 (예: HTTP URI에 \`SIM-TEST-0001\` 포함 시 경보) → 시험 단말에서 해당 문자열을 넣은 요청 1회`, 'IDS 경보 → SIEM 수신, 시그니처 ID 확인'],
+  ];
+  if(idss.some(x=>x.mode==='ips')) steps.push(['5. IPS 차단', '시험 시그니처 동작을 차단(drop)으로 바꾸고 4단계 반복, 이어서 정상 요청', '시험 요청만 차단되고 정상 요청은 영향 없음']);
+  steps.push([`${steps.length+1}. SIEM 상관`, '2단계와 4단계를 같은 시험 단말에서 60초 안에 수행', '"같은 출발지의 방화벽 차단 + IDS 경보" 상관 경보 1건 발생']);
+  steps.push([`${steps.length+1}. 보관 확인`, 'SIEM의 수집 원본 보관 기간·무결성 설정 확인', '내부 기준·법령 기간 이상']);
+  steps.push([`${steps.length+1}. 원복`, '시험 시그니처·시험용 설정 삭제, 설정 백업과 비교', '시험 전 설정과 같음']);
+  steps.forEach(s=>L.push(`| ${s.join(' | ')} |  |`));
+  L.push('', '### 3.5 판정 기준', '', '- 모든 단계의 기대 결과가 나오면 **합격**. 하나라도 다르면 원인과 조치를 적고 그 단계부터 다시 시험한다.', '- 결과서에는 시험 일시, 수행자, 시험 단말 IP, 단계별 화면·로그 증적을 남긴다.', '');
+  L.push('---', '', '*이 문서는 네트워크 보안 설계 시뮬레이터가 자동으로 만든 초안이다. 법령 조항은 적용 전에 최신 원문으로 확인한다.*', '');
+  return L.join('\n');
+}
+
+/* ---- 시나리오 (spec 7장, 모두 가상) ---- */
+function scenarioB(){
+  let n = 0; const D = (type, name, x, y, o={}) => ({id:'d'+(++n), type, name, x, y, ip:'', owner:'', gbps:0, bounds:[], mode:'ids', ssid:'업무', auth:'802.1X', role:'기타', pii:false, ...o});
+  return {name:'기관 B (과정평가 기준 구성 재구성)', desc:'가상 공공기관 · 망분리 대상 · 원격근무 VPN · 모든 S·C 요구사항을 통과하도록 설계한 기준 구성',
+    flags:{netSep:true, remote:true},
+    cap:{users:800, conc:60, perUser:2, peak:1.5, vpnUsers:100, vpnPer:5, visitors:2000, visitorPer:0.5, backend:20, headroom:30},
+    devices:[
+      D('fw','FW-1',200,90,{ip:'203.0.113.1',owner:'보안팀',gbps:10,bounds:['외부망-DMZ']}),
+      D('ids','IPS-1',200,170,{ip:'10.10.0.5',owner:'보안팀',gbps:5,mode:'ips',bounds:['외부망-DMZ']}),
+      D('vpn','VPN-1',290,90,{ip:'203.0.113.10',owner:'보안팀',gbps:2}),
+      D('srv','WEB-1',290,250,{ip:'10.10.10.11',owner:'정보화팀',role:'웹'}),
+      D('srv','MAIL-1',290,330,{ip:'10.10.10.12',owner:'정보화팀',role:'메일'}),
+      D('srv','DNS-1',290,410,{ip:'10.10.10.13',owner:'정보화팀',role:'DNS'}),
+      D('fw','FW-2',440,90,{ip:'10.20.0.1',owner:'보안팀',gbps:10,bounds:['DMZ-내부망','DMZ-개발운영망','DMZ-관제','내부망-개발운영망','내부망-관제','개발운영망-관제']}),
+      D('nac','NAC-1',440,170,{ip:'10.20.0.10',owner:'보안팀'}),
+      D('ap','AP-1',440,250,{ip:'10.20.0.20',owner:'정보화팀',ssid:'업무',auth:'802.1X'}),
+      D('srv','DB-1',560,250,{ip:'10.20.10.21',owner:'정보화팀',role:'DB',pii:true}),
+      D('srv','FILE-1',560,330,{ip:'10.20.10.22',owner:'정보화팀',role:'파일'}),
+      D('srv','DEV-1',720,170,{ip:'10.30.10.31',owner:'개발팀',role:'개발'}),
+      D('srv','CI-1',720,250,{ip:'10.30.10.32',owner:'개발팀',role:'배포'}),
+      D('ids','IDS-2',940,90,{ip:'10.40.0.5',owner:'관제팀',gbps:2,mode:'ids',bounds:['DMZ-내부망']}),
+      D('srv','SIEM-1',940,170,{ip:'10.40.10.41',owner:'관제팀',role:'SIEM'}),
+      D('srv','MGMT-1',940,250,{ip:'10.40.10.42',owner:'관제팀',role:'관리'}),
+    ],
+    rules:[
+      {src:'외부망', dst:'WEB-1', svc:'TCP/80,443', action:'허용', log:true, desc:'대국민 홈페이지'},
+      {src:'외부망', dst:'MAIL-1', svc:'TCP/25', action:'허용', log:true, desc:'외부 메일 수신'},
+      {src:'외부망', dst:'DNS-1', svc:'UDP/53, TCP/53', action:'허용', log:true, desc:'공개 DNS'},
+      {src:'외부망', dst:'VPN-1', svc:'UDP/500,4500, TCP/443', action:'허용', log:true, desc:'원격근무 VPN 접속'},
+      {src:'VPN-1', dst:'FILE-1', svc:'TCP/443,445', action:'허용', log:true, desc:'원격근무자 업무 파일 접근'},
+      {src:'WEB-1', dst:'DB-1', svc:'TCP/3306', action:'허용', log:true, desc:'홈페이지 DB 조회'},
+      {src:'내부망', dst:'MAIL-1', svc:'TCP/25,993', action:'허용', log:false, desc:'내부 메일 송수신'},
+      {src:'내부망', dst:'DNS-1', svc:'UDP/53', action:'허용', log:false, desc:'내부 이름 조회'},
+      {src:'CI-1', dst:'WEB-1', svc:'TCP/22', action:'허용', log:true, desc:'홈페이지 배포'},
+      {src:'MGMT-1', dst:'FW-1, FW-2, IPS-1, IDS-2, VPN-1, NAC-1, AP-1', svc:'TCP/22,443', action:'허용', log:true, desc:'보안·네트워크 장비 관리'},
+      {src:'FW-1, FW-2, IPS-1, IDS-2, VPN-1, DB-1', dst:'SIEM-1', svc:'UDP/514', action:'허용', log:false, desc:'보안 로그·접속기록 수집'},
+      {src:'내부망', dst:'외부망', svc:'any', action:'차단', log:true, desc:'망분리: 업무망 인터넷 직접 접속 차단'},
+      {src:'개발운영망', dst:'DB-1', svc:'any', action:'차단', log:true, desc:'개발망 → 운영 DB 차단'},
+      {src:'any', dst:'any', svc:'any', action:'차단', log:true, desc:'기본 차단'},
+    ]};
+}
+function scenarioA(){
+  let n = 0; const D = (type, name, x, y, o={}) => ({id:'d'+(++n), type, name, x, y, ip:'', owner:'', gbps:0, bounds:[], mode:'ids', ssid:'업무', auth:'802.1X', role:'기타', pii:false, ...o});
+  return {name:'제조업체 A (자산 목록 불완전)', desc:'가상 민간 제조업체 · 망분리 비대상 · 협력업체 원격 유지보수 · 자산 정보 누락과 정책 문제가 섞인 교육용 구성',
+    flags:{netSep:false, remote:true},
+    cap:{users:300, conc:70, perUser:3, peak:1.5, vpnUsers:10, vpnPer:5, visitors:200, visitorPer:0.5, backend:20, headroom:30},
+    devices:[
+      D('fw','FW-A',230,110,{ip:'203.0.113.65',owner:'전산팀',gbps:1,bounds:['외부망-DMZ','DMZ-내부망']}),
+      D('srv','WEB-A',290,250,{ip:'192.168.10.11',owner:'',role:'웹'}),
+      D('srv','ERP-A',520,170,{ip:'',owner:'경영지원팀',role:'DB',pii:true}),
+      D('srv','NAS-A',520,330,{ip:'192.168.20.30',owner:'',role:'미상'}),
+      D('ap','AP-A',460,250,{ip:'192.168.20.5',owner:'전산팀',ssid:'게스트',auth:'PSK'}),
+      D('srv','MES-A',760,170,{ip:'192.168.30.11',owner:'생산기술팀',role:'MES'}),
+      D('srv','SRV-?',760,290,{ip:'',owner:'',role:'미상'}),
+    ],
+    rules:[
+      {src:'외부망', dst:'WEB-A', svc:'TCP/80,443', action:'허용', log:true, desc:'회사 홈페이지'},
+      {src:'외부망', dst:'MES-A', svc:'TCP/3389', action:'허용', log:false, desc:'협력업체 원격 유지보수'},
+      {src:'내부망', dst:'any', svc:'any', action:'허용', log:false, desc:'사내 전체 허용'},
+      {src:'내부망', dst:'외부망', svc:'TCP/80,443', action:'허용', log:false, desc:''},
+      {src:'MES-A', dst:'ERP-A', svc:'TCP/1433', action:'허용', log:false, desc:'생산 실적 연동'},
+      {src:'외부망', dst:'NAS-A', svc:'TCP/5000', action:'차단', log:false, desc:''},
+    ]};
+}
+function emptyScenario(){ return {name:'새 설계', desc:'빈 캔버스', flags:{netSep:false, remote:false}, cap:defaultCap(), devices:[], rules:[{src:'any', dst:'any', svc:'any', action:'차단', log:true, desc:'기본 차단'}]}; }
+
+if(typeof module!=='undefined') module.exports = {scenarioA, scenarioB, checkAll, capacity, buildMarkdown, analyzeRules, fmtBw};
+</script>
+
+<script id="ui">
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STORE = 'netsec-designer-v1';
+const SVGNS = 'http://www.w3.org/2000/svg';
+let model = load() || scenarioB();
+let sel = null, lastCheck = null, mdName = '';
+
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)); }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(model)); }catch(e){} }
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(()=>t.classList.remove('show'), 2200); }
+function changed(){ lastCheck = null; $('#bMd').disabled = true; $('#checkMsg').textContent = '설계가 바뀌었습니다. 다시 검사하세요.'; save(); }
+
+/* ---- 캔버스 ---- */
+function centerOf(tok){ if(ZONES.includes(tok)){ const i = ZONES.indexOf(tok); return [(ZX[i]+ZX[i+1])/2, 40]; } const d = model.devices.find(d=>d.name===tok); return d ? [d.x, d.y] : null; }
+function renderCanvas(){
+  const svg = $('#canvas'); const R = analyzeRules(model);
+  const fwB = new Set(model.devices.filter(d=>d.type==='fw').flatMap(d=>d.bounds||[]));
+  const usedPairs = new Set(); R.filter(r=>r.permit && r.effective).forEach(r=>{ for(const a of r.S.zones) for(const b of r.D.zones) if(a!==b) usedPairs.add(pairKey(a,b)); });
+  let h = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--accent)"/></marker></defs>`;
+  ZONES.forEach((z,i)=>{ h += `<rect x="${ZX[i]}" y="0" width="${ZX[i+1]-ZX[i]}" height="${CH}" style="fill:var(--z${i})"/><text class="zlabel" x="${ZX[i]+10}" y="22">${z}</text><text class="zsub" x="${ZX[i]+10}" y="38">${ZONE_SUB[i]}</text>`; });
+  for(let i=1;i<5;i++){ const k = pairKey(ZONES[i-1], ZONES[i]); const cls = fwB.has(k) ? 'bnd-ok' : usedPairs.has(k) ? 'bnd-no' : 'bnd-none'; h += `<line x1="${ZX[i]}" y1="48" x2="${ZX[i]}" y2="${CH}" class="${cls}"><title>${k}: ${fwB.has(k)?'방화벽 담당':usedPairs.has(k)?'허용 흐름 있음 · 방화벽 없음':'흐름 없음'}</title></line>`; }
+  const far = [...fwB].filter(k=>{ const [a,b] = k.split('-'); return Math.abs(ZONES.indexOf(a)-ZONES.indexOf(b))>1; });
+  if(far.length) h += `<text class="zsub" x="8" y="${CH-8}">인접하지 않은 구간 경계(방화벽 담당): ${esc(far.join(', '))}</text>`;
+  if($('#showFlows').checked){
+    for(const r of R.filter(r=>r.permit && r.effective && !r.invalid)){
+      const S = splitTok(r.src).filter(t=>!/^any$/i.test(t)), D = splitTok(r.dst).filter(t=>!/^any$/i.test(t));
+      for(const s of S.slice(0,6)) for(const t of D.slice(0,7)){ const a = centerOf(s), b = centerOf(t); if(!a||!b||(a[0]===b[0]&&a[1]===b[1])) continue;
+        const mx = (a[0]+b[0])/2, my = Math.min(a[1],b[1]) - 30; h += `<path class="flow" d="M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}" marker-end="url(#arr)"><title>#${r.no} ${esc(r.src)} → ${esc(r.dst)} ${esc(r.svc)}</title></path>`; }
+    }
+  }
+  const badIds = new Set(); if(lastCheck){ const o1 = lastCheck.results.find(r=>r.id==='O-01'); if(o1 && o1.status==='미달') model.devices.filter(d=>d.type==='srv' && (!d.ip||!d.owner||d.role==='미상')).forEach(d=>badIds.add(d.id)); }
+  for(const d of model.devices){
+    const sub = d.type==='srv' ? d.role + (d.pii?' · 개인정보':'') : d.type==='ids' ? (d.mode==='ips'?'IPS':'IDS') : d.type==='ap' ? d.ssid : d.type==='fw' ? `경계 ${ (d.bounds||[]).length}` : '';
+    h += `<g class="dev ${sel===d.id?'sel':''} ${badIds.has(d.id)?'bad':''}" data-id="${d.id}" transform="translate(${d.x-46},${d.y-22})"><rect width="92" height="44" rx="7"/><text class="ty" x="6" y="13">${TYPE_SHORT[d.type]}</text><text x="6" y="27" font-weight="600">${esc(d.name.slice(0,12))}</text><text x="6" y="39" font-size="9" style="fill:var(--muted)">${esc(sub)}</text><title>${esc(d.name)} · ${TYPES[d.type]} · ${devZone(d)}</title></g>`;
+  }
+  svg.innerHTML = h;
+}
+function svgPoint(evt){ const svg = $('#canvas'); const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function bindCanvas(){
+  const svg = $('#canvas'); let drag = null;
+  svg.addEventListener('pointerdown', e=>{ const g = e.target.closest('.dev'); if(!g) return; const d = model.devices.find(x=>x.id===g.dataset.id); const p = svgPoint(e); drag = {d, dx:p.x-d.x, dy:p.y-d.y, moved:false}; svg.setPointerCapture(e.pointerId); sel = d.id; renderCanvas(); renderProps(); });
+  svg.addEventListener('pointermove', e=>{ if(!drag) return; const p = svgPoint(e); drag.d.x = Math.max(48, Math.min(CW-48, Math.round(p.x-drag.dx))); drag.d.y = Math.max(70, Math.min(CH-22, Math.round(p.y-drag.dy))); drag.moved = true;
+    const g = svg.querySelector(`[data-id="${drag.d.id}"]`); if(g) g.setAttribute('transform', `translate(${drag.d.x-46},${drag.d.y-22})`); });
+  svg.addEventListener('pointerup', ()=>{ if(drag && drag.moved){ changed(); renderAll(); } drag = null; });
+  svg.addEventListener('click', e=>{ if(!e.target.closest('.dev')){ sel = null; renderCanvas(); renderProps(); } });
+}
+
+/* ---- 속성 ---- */
+function renderProps(){
+  const box = $('#props'); const d = model.devices.find(x=>x.id===sel);
+  if(!d){ box.innerHTML = '<div class="muted small">캔버스에서 장비를 클릭하세요.</div>'; return; }
+  const f = (k, label, type='text', extra='') => `<label>${label}<input data-p="${k}" type="${type}" value="${esc(d[k])}" ${extra}></label>`;
+  const opt = (k, label, list) => `<label>${label}<select data-p="${k}">${list.map(v=>`<option ${String(d[k])===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
+  let h = `<div class="small muted" style="margin-bottom:6px">${TYPES[d.type]} · 현재 구간 <b>${devZone(d)}</b></div><div class="props">${f('name','이름')}${f('ip','IP')}${f('owner','담당')}`;
+  if(['fw','ids','vpn'].includes(d.type)) h += f('gbps','처리량 (Gbps)','number','min="0" step="0.5"');
+  if(d.type==='ids') h += `<label>모드<select data-p="mode"><option value="ids" ${d.mode==='ids'?'selected':''}>IDS (탭·미러)</option><option value="ips" ${d.mode==='ips'?'selected':''}>IPS (인라인)</option></select></label>`;
+  if(d.type==='ap') h += opt('ssid','SSID 종류',['업무','게스트']) + opt('auth','인증',['802.1X','PSK','개방']);
+  if(d.type==='srv') h += opt('role','역할',ROLES) + `<label>개인정보 처리<select data-p="pii"><option value="false">아니오</option><option value="true" ${d.pii?'selected':''}>예</option></select></label>`;
+  h += `<label>구간 이동<select data-p="zone">${ZONES.map(z=>`<option ${z===devZone(d)?'selected':''}>${z}</option>`).join('')}</select></label></div>`;
+  if(d.type==='fw' || d.type==='ids') h += `<div class="small muted" style="margin:8px 0 4px">${d.type==='fw'?'담당 경계 (이 방화벽이 나누는 구간 쌍)':'감시 경계'}</div><div class="checks">${ALL_PAIRS.map(p=>`<label><input type="checkbox" data-bound="${p}" ${(d.bounds||[]).includes(p)?'checked':''}>${p.replace('-',' ↔ ')}</label>`).join('')}</div>`;
+  h += `<div class="btns" style="margin-top:10px"><button data-act="delDev">장비 삭제</button></div>`;
+  box.innerHTML = h;
+}
+
+/* ---- 용량 ---- */
+const CAP_FIELDS = [['users','내부 사용자 수'],['conc','동시 접속률 (%)'],['perUser','사용자당 대역폭 (Mbps)'],['peak','피크 계수'],['vpnUsers','VPN 동시 사용자'],['vpnPer','VPN 사용자당 (Mbps)'],['visitors','대외 서비스 동시 이용자'],['visitorPer','이용자당 (Mbps)'],['backend','백엔드 비율 (%)'],['headroom','여유율 (%)']];
+function renderCapacity(){
+  const c = capacity(model);
+  $('#capacity').innerHTML = `<div class="cap">${CAP_FIELDS.map(([k,n])=>`<label>${n}<input type="number" min="0" step="any" data-cap="${k}" value="${model.cap[k]}"></label>`).join('')}</div>
+    <table style="margin-top:10px"><tr><th>흐름</th><th>Throughput</th><th>지나는 경계</th></tr>
+      <tr><td>인터넷 이용</td><td>${fmtBw(c.internet)}${model.flags.netSep?' <span class="small muted">(망분리 대상 → 0)</span>':''}</td><td class="small">내부망–DMZ, 외부망–DMZ</td></tr>
+      <tr><td>원격 접속 (VPN)</td><td>${fmtBw(c.vpn)}${model.flags.remote?'':' <span class="small muted">(원격 접속 없음)</span>'}</td><td class="small">외부망–DMZ, DMZ–내부망</td></tr>
+      <tr><td>대외 서비스</td><td>${fmtBw(c.svc)}</td><td class="small">외부망–DMZ (DMZ–내부망은 × ${model.cap.backend}%)</td></tr>
+      <tr><td><b>외부망–DMZ 합계</b></td><td><b>${fmtBw(c.flows['외부망-DMZ'])}</b></td><td class="small">여유율 적용 전</td></tr>
+      <tr><td><b>DMZ–내부망 합계</b></td><td><b>${fmtBw(c.flows['DMZ-내부망'])}</b></td><td class="small">여유율 적용 전</td></tr></table>
+    <table style="margin-top:8px"><tr><th>장비</th><th>요구 (×${c.k.toFixed(2)})</th><th>장비 처리량</th><th>판정</th></tr>
+      ${c.devs.map(x=>`<tr><td>${esc(x.dev.name)} <span class="small muted">${TYPES[x.dev.type]}</span></td><td>${fmtBw(x.need)}</td><td>${fmtBw(x.have)}</td><td><span class="badge st-${x.ok?'통과':'미달'}">${x.ok?'충분':'부족'}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted small">방화벽·IDS/IPS·VPN이 없습니다</td></tr>'}</table>`;
+}
+
+/* ---- 정책표 ---- */
+function renderRules(){
+  const R = analyzeRules(model);
+  $('#tokens').innerHTML = ['any', ...ZONES, ...model.devices.map(d=>d.name)].map(t=>`<option value="${esc(t)}">`).join('');
+  $('#rules').innerHTML = `<tr><th>#</th><th>출발</th><th>목적</th><th>서비스</th><th>동작</th><th>로그</th><th>사유</th><th>상태</th><th></th></tr>` + R.map((r,i)=>`
+    <tr class="${r.shadowBy?'rule-shadow':''}"><td><b>${r.no}</b></td>
+      <td><input list="tokens" data-r="${i}" data-f="src" value="${esc(r.src)}" class="${r.S.bad.length?'tok-bad':''}" title="${r.S.bad.length?'알 수 없는 이름: '+esc(r.S.bad.join(', ')):''}" style="min-width:150px"></td>
+      <td><input list="tokens" data-r="${i}" data-f="dst" value="${esc(r.dst)}" class="${r.D.bad.length?'tok-bad':''}" title="${r.D.bad.length?'알 수 없는 이름: '+esc(r.D.bad.join(', ')):''}" style="min-width:150px"></td>
+      <td><input data-r="${i}" data-f="svc" value="${esc(r.svc)}" class="${r.V.bad.length?'tok-bad':''}" style="min-width:110px"></td>
+      <td><select data-r="${i}" data-f="action"><option ${r.action==='허용'?'selected':''}>허용</option><option ${r.action==='차단'?'selected':''}>차단</option></select></td>
+      <td><input type="checkbox" data-r="${i}" data-f="log" ${r.log?'checked':''}></td>
+      <td><input data-r="${i}" data-f="desc" value="${esc(r.desc)}" style="min-width:160px"></td>
+      <td class="small">${r.invalid?'<span class="no">입력 오류</span>':r.shadowBy?`<span class="no">#${r.shadowBy.no}에 가려짐</span>`:'<span class="muted">유효</span>'}</td>
+      <td style="white-space:nowrap"><button data-mv="${i}" data-d="-1" title="위로">↑</button><button data-mv="${i}" data-d="1" title="아래로">↓</button><button data-rdel="${i}" title="삭제">✕</button></td></tr>`).join('');
+}
+
+/* ---- 검사 ---- */
+function renderReqs(res, animate){
+  const rows = res ? res.results : REQS.map(([id,cat,title,basis])=>({id,cat,title,basis,status:'대기',detail:'',rules:[]}));
+  $('#reqs').innerHTML = `<tr><th>ID</th><th>범주</th><th>요구사항</th><th>판정</th><th>대조 결과</th><th>관련 정책 규칙</th><th>근거</th></tr>` + rows.map((r,i)=>`
+    <tr class="reqrow" data-i="${i}"><td><b>${r.id}</b></td><td><span class="cat">${r.cat}</span></td><td>${esc(r.title)}</td>
+      <td><span class="badge st-${animate?'대기':r.status.replace(/\s/g,'')}" data-st="${esc(r.status)}">${animate?'대기':r.status}</span></td>
+      <td class="small">${animate?'':esc(r.detail)}</td><td class="small">${animate?'':(r.rules.length?r.rules.map(n=>'#'+n).join(', '):'-')}</td><td class="small muted">${esc(r.basis)}</td></tr>`).join('');
+  if(res){ const s = c => { const x = res.results.filter(r=>r.cat===c); return [x.filter(r=>r.status==='통과').length, x.filter(r=>r.status==='미달').length, x.filter(r=>r.status==='해당 없음').length]; };
+    $('#summary').innerHTML = ['S','C','O'].map(c=>{ const [p,f,n] = s(c); return `<div class="t"><div class="k">${{S:'S 보안 구조',C:'C 법규 준수',O:'O 운영'}[c]}</div><div class="v"><span class="ok">${p}</span> / <span class="no">${f}</span>${n?` <span class="small muted">해당 없음 ${n}</span>`:''}</div><div class="k">통과 / 미달</div></div>`; }).join('') +
+      `<div class="t"><div class="k">설계 판정</div><div class="v ${res.pass?'ok':'no'}">${res.pass?'통과':'미달'}</div><div class="k">S·C 기준</div></div>`; }
+  else $('#summary').innerHTML = '';
+}
+async function runCheck(){
+  const res = checkAll(model); lastCheck = res; renderReqs(res, true); $('#bCheck').disabled = true; $('#checkMsg').textContent = '요구사항을 하나씩 대조하는 중…';
+  const rows = [...document.querySelectorAll('#reqs .reqrow')];
+  for(let i=0;i<rows.length;i++){ const r = res.results[i]; const tr = rows[i];
+    const b = tr.querySelector('.badge'); b.className = 'badge st-'+r.status.replace(/\s/g,''); b.textContent = r.status;
+    tr.children[4].textContent = r.detail; tr.children[5].textContent = r.rules.length ? r.rules.map(n=>'#'+n).join(', ') : '-';
+    tr.classList.add('anim'); await new Promise(ok=>setTimeout(ok, 70)); }
+  renderReqs(res, false); $('#bCheck').disabled = false;
+  $('#bMd').disabled = !res.pass;
+  $('#checkMsg').textContent = res.pass ? '설계 통과 — 구현 패키지를 내보낼 수 있습니다' : `미달 ${res.results.filter(r=>r.cat!=='O'&&r.status==='미달').length}건(S·C)을 고친 뒤 다시 검사하세요`;
+  renderCanvas();
+}
+
+/* ---- 공통 ---- */
+function renderAll(){
+  $('#scTitle').textContent = '구성도 — ' + model.name; $('#scDesc').textContent = model.desc || '';
+  $('#flagNet').checked = !!model.flags.netSep; $('#flagRemote').checked = !!model.flags.remote;
+  renderCanvas(); renderProps(); renderCapacity(); renderRules(); if(!lastCheck) renderReqs(null);
+}
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+const today = () => { const d = new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+
+function init(){
+  $('#addZone').innerHTML = ZONES.map(z=>`<option>${z}</option>`).join('');
+  bindCanvas();
+  $('#scenario').onchange = e=>{ const v = e.target.value; if(!v) return; model = v==='B' ? scenarioB() : v==='A' ? scenarioA() : emptyScenario(); sel = null; lastCheck = null; $('#bMd').disabled = true; $('#checkMsg').textContent=''; e.target.value=''; save(); renderAll(); toast(model.name+' 시나리오를 불러왔습니다'); };
+  $('#showFlows').onchange = renderCanvas;
+  $('#flagNet').onchange = e=>{ model.flags.netSep = e.target.checked; changed(); renderAll(); };
+  $('#flagRemote').onchange = e=>{ model.flags.remote = e.target.checked; changed(); renderAll(); };
+  document.querySelector('.palette').addEventListener('click', e=>{ const t = e.target.dataset.add; if(!t) return;
+    const zi = ZONES.indexOf($('#addZone').value); const cnt = model.devices.filter(d=>d.type===t).length + 1;
+    let name = `${TYPE_SHORT[t]}-${cnt}`; while(model.devices.some(d=>d.name===name)) name += "'";
+    const d = {id:'d'+Date.now().toString(36), type:t, name, x:Math.round((ZX[zi]+ZX[zi+1])/2), y:300 + (model.devices.length%5)*30, ip:'', owner:'', gbps:t==='fw'||t==='ids'?1:t==='vpn'?1:0, bounds:[], mode:'ids', ssid:'업무', auth:'802.1X', role:'기타', pii:false};
+    model.devices.push(d); sel = d.id; changed(); renderAll(); });
+  $('#props').addEventListener('change', e=>{ const d = model.devices.find(x=>x.id===sel); if(!d) return; const t = e.target;
+    if(t.dataset.p){ const k = t.dataset.p;
+      if(k==='name'){ const v = t.value.trim(); if(!v || model.devices.some(x=>x!==d && x.name===v)){ toast('이름이 비었거나 이미 있습니다'); t.value = d.name; return; }
+        model.rules.forEach(r=>['src','dst'].forEach(f=>{ r[f] = splitTok(r[f]).map(x=>x===d.name?v:x).join(', '); })); d.name = v; }
+      else if(k==='zone'){ const i = ZONES.indexOf(t.value); d.x = Math.round((ZX[i]+ZX[i+1])/2); }
+      else if(k==='gbps') d.gbps = +t.value || 0;
+      else if(k==='pii') d.pii = t.value==='true';
+      else d[k] = t.value; }
+    if(t.dataset.bound){ const b = t.dataset.bound; d.bounds = t.checked ? [...new Set([...(d.bounds||[]), b])] : (d.bounds||[]).filter(x=>x!==b); }
+    changed(); renderAll(); });
+  $('#props').addEventListener('click', e=>{ if(e.target.dataset.act==='delDev'){ const d = model.devices.find(x=>x.id===sel); model.devices = model.devices.filter(x=>x.id!==sel); sel = null; changed(); renderAll(); toast(`삭제했습니다: ${d.name} (정책표의 이름은 직접 정리하세요)`); } });
+  $('#capacity').addEventListener('change', e=>{ const k = e.target.dataset.cap; if(!k) return; model.cap[k] = Math.max(0, +e.target.value || 0); changed(); renderCapacity(); });
+  $('#rules').addEventListener('change', e=>{ const t = e.target; if(t.dataset.r==null) return; const r = model.rules[+t.dataset.r]; r[t.dataset.f] = t.type==='checkbox' ? t.checked : t.value; changed(); renderRules(); renderCanvas(); });
+  $('#rules').addEventListener('click', e=>{ const t = e.target;
+    if(t.dataset.mv!=null){ const i = +t.dataset.mv, j = i + +t.dataset.d; if(j<0||j>=model.rules.length) return; [model.rules[i], model.rules[j]] = [model.rules[j], model.rules[i]]; changed(); renderRules(); renderCanvas(); }
+    if(t.dataset.rdel!=null){ model.rules.splice(+t.dataset.rdel, 1); changed(); renderRules(); renderCanvas(); } });
+  const insertBeforeDefault = r => { const last = model.rules[model.rules.length-1]; const isDef = last && /^any$/i.test(last.src.trim()) && /^any$/i.test(last.dst.trim()) && last.action==='차단'; model.rules.splice(isDef ? model.rules.length-1 : model.rules.length, 0, r); };
+  $('#bAddRule').onclick = ()=>{ insertBeforeDefault({src:'', dst:'', svc:'TCP/443', action:'허용', log:true, desc:''}); changed(); renderRules(); };
+  $('#bAddDeny').onclick = ()=>{ model.rules.push({src:'any', dst:'any', svc:'any', action:'차단', log:true, desc:'기본 차단'}); changed(); renderRules(); renderCanvas(); };
+  $('#bCheck').onclick = runCheck;
+  $('#bMd').onclick = ()=>{ if(!lastCheck || !lastCheck.pass) return; $('#mdText').value = buildMarkdown(model, lastCheck, today()); mdName = `구현패키지_${model.name.split(' ')[0]}_${today()}.md`; $('#mdDlg').showModal(); };
+  $('#bMdClose').onclick = ()=>$('#mdDlg').close();
+  $('#bMdSave').onclick = ()=>download(mdName, $('#mdText').value, 'text/markdown');
+  $('#bMdCopy').onclick = ()=>{ const t = $('#mdText'); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(()=>toast('복사했습니다')).catch(()=>{ t.select(); document.execCommand('copy'); toast('복사했습니다'); }); };
+  $('#bExportJson').onclick = ()=>download(`설계_${model.name.split(' ')[0]}_${today()}.json`, JSON.stringify(model, null, 2), 'application/json');
+  $('#bImportJson').onclick = ()=>$('#fJson').click();
+  $('#fJson').onchange = async e=>{ const f = e.target.files[0]; if(!f) return; try{ const m = JSON.parse(await f.text()); if(!Array.isArray(m.devices)||!Array.isArray(m.rules)) throw new Error('devices/rules 없음'); model = Object.assign(emptyScenario(), m); model.cap = Object.assign(defaultCap(), m.cap); sel=null; changed(); renderAll(); toast('설계를 열었습니다'); }catch(err){ toast('열기 실패: '+err.message); } e.target.value=''; };
+  renderAll();
+}
+init();
+</script>
+</body>
+</html>
